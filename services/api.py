@@ -8,7 +8,7 @@ from services.auth import issue_token, require_auth, users
 
 def create_app(store=None):
     role = os.getenv("SERVICE", "catalogue")
-    store = store or Store(os.getenv("DATABASE_PATH", "/data/service.sqlite"), role)
+    store = store or Store(os.getenv("MONGO_DATABASE", "campuscollect_" + role), role)
     role = store.service
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 65536
@@ -41,19 +41,13 @@ def create_app(store=None):
 
     @app.get("/health")
     def health():
-        with store.transaction() as db:
-            db.execute("SELECT 1")
+        store.ping()
         return jsonify(service=role, status="ok")
 
     @app.get("/operations")
     def operations():
         with store.transaction() as db:
-            return jsonify(
-                service=role,
-                outboxPending=db.execute("SELECT count(*) FROM outbox WHERE sent_at IS NULL").fetchone()[0],
-                outboxSent=db.execute("SELECT count(*) FROM outbox WHERE sent_at IS NOT NULL").fetchone()[0],
-                inboxProcessed=db.execute("SELECT count(*) FROM inbox").fetchone()[0],
-                deadLetters=[dict(row) for row in db.execute("SELECT * FROM dead_letters ORDER BY created_at DESC LIMIT 20")])
+            return jsonify(service=role, **store.operations(db))
 
     def collection(kind):
         with store.transaction() as db:

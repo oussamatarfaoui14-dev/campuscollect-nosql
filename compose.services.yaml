@@ -6,6 +6,8 @@ x-service: &service
   depends_on:
     redis:
       condition: service_healthy
+    mongo:
+      condition: service_healthy
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=2)"]
     interval: 3s
@@ -22,33 +24,37 @@ services:
       interval: 2s
       timeout: 2s
       retries: 15
+  mongo:
+    image: mongo:7.0
+    # Replica set a un noeud : necessaire aux transactions multi-documents.
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - documents:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { if (!db.hello().isWritablePrimary) throw 1 } catch (e) { try { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) } catch (e2) {} quit(1) }"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
   catalogue:
     <<: *service
     environment:
       SERVICE: catalogue
     ports: ["127.0.0.1:${CATALOGUE_PORT:-18081}:8080"]
-    volumes: ["catalogue:/data"]
   commande:
     <<: *service
     environment:
       SERVICE: commande
     ports: ["127.0.0.1:${COMMANDE_PORT:-18082}:8080"]
-    volumes: ["commande:/data"]
   notification:
     <<: *service
     environment:
       SERVICE: notification
     ports: ["127.0.0.1:${NOTIFICATION_PORT:-18083}:8080"]
-    volumes: ["notification:/data"]
   statistique:
     <<: *service
     environment:
       SERVICE: statistique
     ports: ["127.0.0.1:${STATISTIQUE_PORT:-18084}:8080"]
-    volumes: ["statistique:/data"]
 volumes:
   events:
-  catalogue:
-  commande:
-  notification:
-  statistique:
+  documents:

@@ -1,15 +1,11 @@
-import tempfile
 import unittest
-from pathlib import Path
 from services.api import create_app
-from services.store import Store
+from support import temp_store
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.store = Store(Path(self.temp.name) / "db", "commande")
+        self.store = temp_store(self, "commande")
         self.client = create_app(self.store).test_client()
         response = self.client.post("/auth/token", json={"utilisateurId": "admin-demo", "motDePasse": "admin"})
         self.auth = {"Authorization": "Bearer " + response.json["token"]}
