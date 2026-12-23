@@ -1,8 +1,9 @@
 # Projet NoSQL - CampusCollect
 
 Version actuelle : quatre services HTTP independants, reservation et annulation
-avec restitution de stock, JWT par role, Transactional Outbox, inbox idempotente
-et transport Redis Streams.
+avec restitution de stock, JWT par role, Transactional Outbox, inbox idempotente.
+Deux bases NoSQL : MongoDB pour les documents de chaque service et Redis
+Streams pour le transport des evenements.
 Le [guide des services](docs/services.md) contient les API, diagrammes,
 commandes de demonstration et limites.
 Le [bilan de verification](docs/validation.md) relie les consignes aux livrables
@@ -104,8 +105,8 @@ et ajoute l'outbox demandee ensuite par le professeur.
 
 ### Complement : services et Outbox
 
-- Chaque service execute sa propre API et possede son volume SQLite.
-- Agregat et evenement sont ecrits dans une seule transaction locale.
+- Chaque service execute sa propre API et possede sa propre base MongoDB.
+- Agregat et evenement sont ecrits dans une seule transaction MongoDB.
 - Le relais publie vers Redis; les consommateurs dedupliquent via leur inbox.
 - Reservation de stock atomique, notifications et projection statistiques.
 - Tests de panne et verification HTTP automatises dans GitHub Actions.

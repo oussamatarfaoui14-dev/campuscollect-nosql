@@ -1,9 +1,7 @@
 import json
-import tempfile
 import unittest
-from pathlib import Path
 from services.messaging import publish_one, receive
-from services.store import Store
+from support import temp_store
 
 
 class Broker:
@@ -26,10 +24,8 @@ def crash():
 
 class MessagingTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.store = Store(Path(self.temp.name) / "producer", "commande")
-        self.receiver = Store(Path(self.temp.name) / "consumer", "notification")
+        self.store = temp_store(self, "commande")
+        self.receiver = temp_store(self, "notification")
         self.broker = Broker()
         with self.store.transaction() as db:
             self.store.emit(db, "CommandePrete", "c1", dict(commandeId="c1",
@@ -60,7 +56,7 @@ class MessagingTests(unittest.TestCase):
             receive(self.receiver, self.broker, "1-0", self.broker.messages[0], crash)
         self.assertEqual(self.broker.acks, [])
         # Une nouvelle instance conserve son inbox et son effet metier.
-        restarted = Store(self.receiver.path, "notification")
+        restarted = temp_store(self, "notification", self.receiver.name)
         receive(restarted, self.broker, "1-0", self.broker.messages[0])
         with restarted.transaction() as db:
             self.assertEqual(len(restarted.all(db, "notification")), 1)
@@ -69,7 +65,7 @@ class MessagingTests(unittest.TestCase):
     def test_bad_message_quarantined_before_ack(self):
         receive(self.receiver, self.broker, "bad", {"payload": "{"})
         with self.receiver.transaction() as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM dead_letters").fetchone()[0], 1)
+            self.assertEqual(len(self.receiver.operations(db)["deadLetters"]), 1)
         self.assertEqual(len(self.broker.acks), 1)
 
     def test_distinct_event_ids_are_not_deduplicated(self):

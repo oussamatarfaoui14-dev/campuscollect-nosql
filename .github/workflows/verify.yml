@@ -18,7 +18,7 @@ jobs:
         run: docker compose -f compose.services.yaml build catalogue
       - name: Demarrer
         run: docker compose -f compose.services.yaml up -d --wait --no-build
-      - name: Tests unitaires et reprise Redis
+      - name: Tests unitaires sur MongoDB et reprise Redis
         run: docker compose -f compose.services.yaml run --rm --no-deps -e RUN_REDIS_TESTS=1 catalogue python -m unittest discover -s tests -v
       - name: Parcours HTTP
         run: python scripts/verify_services.py

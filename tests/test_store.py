@@ -1,14 +1,10 @@
-import tempfile
 import unittest
-from pathlib import Path
-from services.store import Store
+from support import temp_store
 
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.store = Store(Path(self.temp.name) / "db.sqlite", "commande")
+        self.store = temp_store(self, "commande")
 
     def test_aggregate_and_event_rollback_together(self):
         with self.assertRaises(RuntimeError):
@@ -18,7 +14,7 @@ class StoreTests(unittest.TestCase):
                 raise RuntimeError("panne avant commit")
         with self.store.transaction() as db:
             self.assertIsNone(self.store.get(db, "commande", "1"))
-            self.assertEqual(db.execute("SELECT count(*) FROM outbox").fetchone()[0], 0)
+            self.assertEqual(self.store.events(db), [])
 
     def test_inbox_and_effect_commit_together(self):
         event = {"eventId": "e1"}

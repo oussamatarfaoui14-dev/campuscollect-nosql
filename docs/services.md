@@ -89,15 +89,25 @@ par le client. Les anciennes commandes conservent leur prix d'achat.
 
 ## Outbox et inbox
 
-Chaque service dispose d'un fichier SQLite sur son propre volume persistant :
+Chaque service dispose de sa propre base MongoDB (`campuscollect_catalogue`,
+`campuscollect_commande`, `campuscollect_notification`, `campuscollect_statistique`) :
 
-- documents : agregats et repliques JSON;
-- outbox : event_id unique, payload, sequence, sent_at;
-- inbox : event_id traite et date de traitement;
+- une collection par type de document (`produit`, `commande`, `replica`,
+  `reservation`, `notification`, `statistique`...), avec l'identifiant metier en `_id`;
+- outbox : numero de sequence en `_id`, eventId unique, evenement, sentAt;
+- inbox : eventId traite et date de traitement;
 - dead_letters : message invalide, cause et date.
 
+Pour consulter les donnees :
+
+```bash
+docker compose -f compose.services.yaml exec mongo mongosh campuscollect_catalogue --eval "db.produit.find()"
+docker compose -f compose.services.yaml exec mongo mongosh campuscollect_commande --eval "db.replica.find()"
+```
+
 L'ecriture de l'agregat et l'insertion de son evenement partagent la meme
-transaction BEGIN IMMEDIATE. Un echec avant COMMIT annule les deux.
+transaction MongoDB multi-documents. Un echec avant la validation annule les deux.
+MongoDB est lance en replica set a un noeud, condition de ces transactions.
 Un relais lit l'outbox dans l'ordre, publie avec XADD, puis renseigne sent_at.
 Si Redis est indisponible, l'evenement reste en attente.
 
@@ -159,14 +169,17 @@ sequenceDiagram
 Le transport est au moins une fois sous reserve de la disponibilite et de la
 conservation des volumes. L'effet local est deduplique transactionnellement;
 cela n'est pas une transaction distribuee ni une garantie universelle
-exactement une fois. Le relais peut conserver le verrou SQLite pendant un
+exactement une fois. Un verrou par processus serialise les transactions d'un service; le relais
+peut le conserver pendant un
 appel Redis borne par des timeouts : choix simple adapte a une demonstration,
 pas a un service a haut debit.
 
-SQLite a ete choisi pour montrer une vraie transaction locale sans quatre
-serveurs SQL supplementaires. Redis fournit le transport NoSQL; la premiere
-demonstration conserve aussi les agregats dans Redis pour l'etape 7.
-Si PostgreSQL ou Spring Boot sont imposes, une migration reste necessaire.
+MongoDB stocke les agregats tels quels, en documents, et ses transactions
+garantissent l'ecriture conjointe du document et de son evenement. Redis fournit
+le transport NoSQL; la premiere demonstration conserve aussi les agregats dans
+Redis pour l'etape 7. Les quatre bases logiques partagent un seul serveur
+MongoDB pour alleger la demonstration.
+Si Spring Boot est impose, une migration reste necessaire.
 Ce projet ne remplace pas le devoir 08b+ imposant Redis Lists et le code du prof.
 
 Une seule instance par service est prevue. Pas de paiement,

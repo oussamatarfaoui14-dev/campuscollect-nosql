@@ -43,5 +43,5 @@ doit encore etre comparee a ce bilan.
 Pas de paiement, d'annulation, d'envoi reel de mail ou d'interface graphique.
 Pas de haute disponibilite ni de verification d'une perte totale de volumes.
 Le devoir 08b+ base sur Spring et Redis Lists est distinct de ce projet.
-La version executable utilise SQLite localement; elle ne pretend pas
-implementer PostgreSQL ou MongoDB. Voir docs/services.md pour les garanties.
+Depuis le 23 decembre 2026, la version executable stocke ses documents dans
+MongoDB (une base par service) et n'utilise plus SQLite. Voir docs/services.md pour les garanties.

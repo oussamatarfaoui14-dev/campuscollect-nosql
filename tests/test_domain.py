@@ -1,17 +1,12 @@
-import json
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from services.domain import Domain, Invalid, Conflict
-from services.store import Store
+from support import temp_store
 
 
 class DomainTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.store = Store(Path(self.temp.name) / "db", "catalogue")
+        self.store = temp_store(self, "catalogue")
         self.domain = Domain(self.store)
         self.domain.create_product(dict(produitId="p1", nom="Repas", prixCentimes=450, stockDisponible=2))
 
@@ -27,7 +22,7 @@ class DomainTests(unittest.TestCase):
         with self.store.transaction() as db:
             self.assertEqual(self.store.get(db, "produit", "p1")["stockDisponible"], 0)
             self.assertFalse(self.store.get(db, "reservation", "c2")["acceptee"])
-            events = [json.loads(r[0])["type"] for r in db.execute("SELECT payload FROM outbox")]
+            events = [event["type"] for event in self.store.events(db)]
             self.assertEqual(events.count("StockReserve"), 1)
 
     def test_all_lines_reserved_or_none(self):

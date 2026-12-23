@@ -5,7 +5,6 @@ import os
 import socket
 import threading
 from services.domain import Domain, Invalid
-from services.store import now
 
 LOG = logging.getLogger(__name__)
 STREAM = os.getenv("EVENT_STREAM", "campuscollect:v2:events")
@@ -15,13 +14,13 @@ def publish_one(store, broker, after_publish=None):
     # Un seul relais par service; le verrou local preserve l'ordre d'emission.
     # Le delai reseau est borne par les timeouts du client Redis.
     with store.transaction() as db:
-        row = db.execute("SELECT * FROM outbox WHERE sent_at IS NULL ORDER BY sequence LIMIT 1").fetchone()
+        row = store.next_unsent(db)
         if row is None:
             return False
-        broker.xadd(STREAM, {"payload": row["payload"]})
+        broker.xadd(STREAM, {"payload": json.dumps(row["event"])})
         if after_publish:
             after_publish()
-        db.execute("UPDATE outbox SET sent_at=? WHERE sequence=?", (now(), row["sequence"]))
+        store.mark_sent(db, row["_id"])
     return True
 
 
@@ -40,9 +39,7 @@ def receive(store, broker, message_id, fields, after_commit=None):
             store.consume(event, Domain(store).handle)
     except (ValueError, KeyError, TypeError) as error:
         # Conserver le message invalide durablement avant de l'acquitter.
-        with store.transaction() as db:
-            db.execute("INSERT OR IGNORE INTO dead_letters VALUES (?,?,?,?)",
-                       (message_id, raw, str(error), now()))
+        store.quarantine(message_id, raw, str(error))
         LOG.error("Message %s en quarantaine : %s", message_id, error)
     if after_commit:
         after_commit()
